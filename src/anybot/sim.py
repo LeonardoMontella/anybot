@@ -156,6 +156,7 @@ class Sim:
         self._home_cmd = self.cmd.copy()
         self._rest_q = None  # found on first use (the arms are not known yet)
         self._folded: set[str] = set()  # arms folded in their travel pose
+        self.nav2 = None  # a ros.drive.Nav2Driver when ROS 2 navigation is on
 
         self._build_skills()
         self._limit_base_force()
@@ -523,6 +524,9 @@ class Sim:
         self.scene.open_viewer()
 
     def close(self) -> None:
+        if self.nav2 is not None:
+            self.nav2.stop()
+            self.nav2 = None
         if self.scene.robots and self.scene.robots[0] is self and self._home is None:
             self.scene.close()  # a standalone robot owns its scene
 
@@ -2381,6 +2385,8 @@ class Sim:
             self._back_off()  # still at a table: step back before turning
             self._walk_pose()
         if not getattr(self, "_docking", False):  # docking is the last straight half metre: no planning
+            if self.nav2 is not None and self.scene.running:  # optional: ROS 2's Nav2 drives (see anybot.ros)
+                return self.nav2.navigate(x, y, tolerance, timeout, yaw)
             planner = self.scene.navmap()
         self._nav_seen = []
         if plan and plan.get("planar"):

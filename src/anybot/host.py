@@ -31,6 +31,7 @@ class ToolHost:
         self.scene = None  # set when a team is loaded
         self.busy = 0  # tools currently running
         self._last_load: dict = {}
+        self.navigation = "builtin"  # or "nav2": ROS 2's Nav2 drives single mobile robots (see anybot.ros)
         self._ev_lock = threading.Lock()
         self.tools: dict[str, Callable[..., Any]] = {
             "list_robots": self._list_robots,
@@ -51,6 +52,7 @@ class ToolHost:
             "go_to_zone": self._go_to_zone,
             "retarget": self._retarget,
             "set_world": self._set_world,
+            "set_navigation": self._set_navigation,
             "load_team": self._load_team,
             "select_robot": self._select_robot,
             "list_tasks": lambda: self.tasks(),
@@ -189,7 +191,55 @@ class ToolHost:
         old, self.sim = self.sim, new
         if old is not None:
             old.close()
+        self._sync_nav2()
         return self.robot_info()
+
+    def _set_navigation(self, mode: str) -> dict:
+        """Who drives single mobile robots: anybot's own navigator or ROS 2's Nav2."""
+        from anybot.ros import link
+
+        if mode not in ("builtin", "nav2"):
+            raise SkillError("Navigation is 'builtin' (anybot's own) or 'nav2' (ROS 2).")
+        if mode == "nav2" and not link.installed():
+            raise SkillError("ROS 2 / Nav2 is not installed. Run `anybot ros setup` in a terminal (about 750 MB), then try again.")
+        self.navigation = mode
+        self._sync_nav2()
+        return self.nav_info()
+
+    def _sync_nav2(self) -> None:
+        """Start or stop Nav2 so that it matches the chosen mode and the robot that is loaded."""
+        sim = self.sim
+        if sim is None:
+            return
+        want = self.navigation == "nav2" and self.scene is None and "navigate_to" in sim.skills() and sim.scene.running
+        if want and (sim.nav2 is None or sim.nav2.link.status == "error"):
+            from anybot.ros.drive import Nav2Driver
+            from anybot.ros.link import NavError
+
+            if sim.nav2 is not None:
+                sim.nav2.stop()
+            driver = Nav2Driver(sim)
+            try:
+                driver.start()  # comes up in the background; the first navigation waits for it
+            except (NavError, OSError) as e:
+                raise SkillError(str(e)) from None
+            sim.nav2 = driver
+        elif not want and sim.nav2 is not None:
+            sim.nav2.stop()
+            sim.nav2 = None
+
+    def nav_info(self) -> dict:
+        """The navigator in use: mode chosen, status (off/starting/ready/error) and why it is not in use, if so."""
+        sim, out = self.sim, {"mode": self.navigation, "status": "off", "note": None}
+        if sim is None or self.navigation == "builtin":
+            return out
+        if self.scene is not None:
+            out["note"] = "Teams use the built-in navigator."
+        elif sim.nav2 is None:
+            out["note"] = "This robot does not move around."
+        else:
+            out["status"], out["note"] = sim.nav2.link.status, sim.nav2.link.error
+        return out
 
     def _set_world(self, world: str) -> dict:
         """Reload the current robot in another world."""
@@ -688,6 +738,7 @@ class ToolHost:
             "zones": {n: [round(v, 3) for v in xy] for n, xy in sim.zones.items()},
             "tasks": self.tasks(),
             "objects": {o: {"color": sim.object_meta[o].get("color"), "pos": p} for o, p in sim.state()["objects"].items()},
+            "navigation": self.nav_info(),
             "team": None if self.scene is None else {
                 "name": getattr(self.scene, "team", None),
                 "robots": [{"name": r.name, "model": getattr(r, "model_name", r.name), "category": r.profile.category,

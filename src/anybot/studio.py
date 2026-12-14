@@ -270,7 +270,7 @@ async def preview_image(request: Request) -> Response:
 
 
 async def index(_: Request) -> Response:
-    return FileResponse(WEB / "index.html")
+    return FileResponse(WEB / "index.html", headers={"cache-control": "no-cache"})  # never an old page after an update
 
 
 async def health(_: Request) -> Response:
@@ -510,7 +510,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--robot", help="robot to load at startup, e.g. panda")
     parser.add_argument("--world", default="warehouse", help="warehouse, lab, apartment, bench, empty or an imported scene")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--nav", default="builtin", choices=["builtin", "nav2"], help="nav2: ROS 2's Nav2 drives mobile robots")
     args = parser.parse_args(argv)
+    if args.nav == "nav2":
+        try:
+            host.call("set_navigation", {"mode": "nav2"}, source="studio")
+        except SkillError as e:
+            parser.error(str(e))
     if args.robot:
         host.call("load_robot", {"robot": args.robot, "world": args.world}, source="studio")
     url = f"http://127.0.0.1:{args.port}"

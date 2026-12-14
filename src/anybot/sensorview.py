@@ -117,6 +117,7 @@ class SensorFeed:
             "goal": [round(float(v), 3) for v in sim.target[:2]] if sim.target is not None else None,
             "path": [[round(float(a), 3), round(float(b), 3)] for a, b in (getattr(sim, "nav_path", None) or [])[1:]] if sim.navigating else [],
             "map": None,
+            "nav": self.host.nav_info() if hasattr(self.host, "nav_info") else None,
             "others": [],
         }
         if planner is not None:

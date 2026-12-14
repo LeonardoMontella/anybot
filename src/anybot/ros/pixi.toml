@@ -1,0 +1,31 @@
+# ROS 2 Jazzy + the Nav2 nodes anybot uses, and nothing with a GUI. The `navigation2` and `nav2-bringup`
+# metapackages are left out on purpose: they pull in RViz, Qt and Gazebo (5x the download).
+[workspace]
+name = "anybot-ros"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+ros-jazzy-rclpy = "*"
+ros-jazzy-rmw-cyclonedds-cpp = "*"
+ros-jazzy-launch-ros = "*"
+ros-jazzy-ros2run = "*"
+ros-jazzy-ros2launch = "*"
+ros-jazzy-ros2topic = "*"
+ros-jazzy-ros2node = "*"
+ros-jazzy-ros2lifecycle = "*"
+ros-jazzy-sensor-msgs = "*"
+ros-jazzy-nav-msgs = "*"
+ros-jazzy-tf2-ros-py = "*"
+ros-jazzy-rclcpp-components = "*"
+ros-jazzy-nav2-msgs = "*"
+ros-jazzy-nav2-bt-navigator = "*"
+ros-jazzy-nav2-planner = "*"
+ros-jazzy-nav2-navfn-planner = "*"
+ros-jazzy-nav2-controller = "*"
+ros-jazzy-nav2-regulated-pure-pursuit-controller = "*"
+ros-jazzy-nav2-rotation-shim-controller = "*"
+ros-jazzy-nav2-mppi-controller = "*"
+ros-jazzy-nav2-behaviors = "*"
+ros-jazzy-nav2-costmap-2d = "*"
+ros-jazzy-nav2-lifecycle-manager = "*"

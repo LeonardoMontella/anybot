@@ -306,6 +306,14 @@ async def spawn_asset(
 
 
 @mcp.tool()
+async def set_navigation(
+    mode: Annotated[Literal["builtin", "nav2"], Field(description="'builtin': anybot's own navigator; 'nav2': the ROS 2 Nav2 stack (needs `anybot ros setup` once)")],
+) -> dict:
+    """Choose who drives a single mobile robot around: anybot's navigator or ROS 2's Nav2. Teams always use 'builtin'."""
+    return await _call("set_navigation", {"mode": mode})
+
+
+@mcp.tool()
 async def import_scene(
     source: Annotated[str, Field(description="Absolute path to a phone video (.mp4/.mov), a folder of photos, a .glb from a scanning app (Polycam, Scaniverse) or an .obj mesh of a real place")],
     name: Annotated[str, Field(description="Name of the new world, lowercase (e.g. 'kitchen')")],

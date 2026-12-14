@@ -24,6 +24,9 @@ Runs on a laptop: developed on a MacBook Pro M1 with 8 GB of RAM, no GPU server.
 - **Navigation like a real stack.** An occupancy map built from the world, plus a 2D lidar that marks
   obstacles it sees. Paths are planned around walls and doors, and robots replan with hysteresis, follow
   the path with pure pursuit and back up to recover. Holonomic bases use inertia-aware servo gains.
+- **ROS 2 + Nav2, optional.** The same robots can be driven by the real Nav2 stack (ROS 2 Jazzy): anybot
+  publishes `/scan`, `/odom`, `/tf`, `/map` and `/clock`, and Nav2 sends back `/cmd_vel`. It runs natively on
+  Apple Silicon, without Docker or RViz.
 - **Mobile manipulation that plans.** The robot chooses where to stand by checking reachability with IK
   for the actual grasp poses. It can lean (humanoid), grasp at an angle on a counter edge, and retry from
   another spot after a miss. It folds its arm while driving.
@@ -106,6 +109,34 @@ uv run anybot studio --robot spot --world kitchen
 - A plain video carries no scale: pass the room height with `--height` (default 2.6 m).
 - 3D reconstruction needs macOS 12+ with Swift 5.5+ (Command Line Tools for Xcode).
 
+## ROS 2 and Nav2
+
+anybot has its own navigator and needs no ROS. To drive single mobile robots with Nav2 instead:
+
+```bash
+uv run anybot ros setup                 # once: ROS 2 Jazzy + Nav2, about 750 MB, all inside ~/.anybot/ros
+uv run anybot studio --robot spot --world apartment --nav nav2
+uv run anybot ros exec ros2 topic list  # any ROS 2 command, on the running stack
+uv run anybot ros remove                # deletes it completely
+```
+
+```
+anybot (its own Python)                      ROS 2 environment (Pixi / RoboStack)
+MuJoCo, studio, MCP                          bridge node + Nav2, one process
+  pose, speed, lidar, map, time  ─────────►  /clock /tf /odom /scan /map
+  drives the base                ◄─────────  /cmd_vel /plan, NavigateToPose result
+                       local socket, no shared dependencies
+```
+
+You can also switch between the two navigators at any time in the studio: Sensors view, "Built-in / Nav2".
+
+- **Controllers.** Spot and the omnidirectional bases use MPPI with their real outline (they can step sideways);
+  Go2 and G1 use Regulated Pure Pursuit behind a Rotation Shim. Parameters are generated for each robot.
+- **Simulated time** drives ROS time, so Nav2 keeps up with the physics whatever the laptop's speed.
+- **Light.** About 200 MB of RAM and no measurable drop in the studio's frame rate on an 8 GB M1.
+- **Limits.** The pose comes from the simulator (no AMCL or SLAM yet). Teams, and the last half metre before a grasp,
+  use the built-in navigator. If Nav2 fails the robot stops and says why; it never switches navigator silently.
+
 ## How it works
 
 ```
@@ -118,6 +149,7 @@ src/anybot/
   gait.py, policies.py       scripted trot (per-robot styles); learned G1 walking policy
   scan.py, capture.py        scanned places → MuJoCo worlds; video → world pipeline
   worlds.py                  built-in worlds
+  ros/                       optional Nav2 link: protocol, ROS bridge node, launch file, Nav2 parameters
   host.py, studio.py         tool host and web studio (Starlette)
   server.py                  MCP server (stdio), a thin client of the studio
   native/reconstruct.swift   Apple Object Capture helper for 3D reconstruction

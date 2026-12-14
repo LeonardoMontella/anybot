@@ -6,6 +6,7 @@
   anybot studio [--robot panda]   web UI with the live robot (http://127.0.0.1:8765)
   anybot stop                     stop a running studio (also one started by Claude Desktop)
   anybot import-scene <video|photos|scan.glb> --name kitchen   a real place as a world (video → world)
+  anybot ros setup|status|remove  ROS 2 + Nav2 as an optional navigator (then: anybot studio --nav nav2)
 """
 
 import argparse
@@ -81,7 +82,12 @@ def main() -> None:
     st.add_argument("--port", type=int)
     st.add_argument("--no-browser", action="store_true")
     st.add_argument("--world", default="warehouse", help="warehouse, lab, apartment, bench, empty or an imported scene")
+    st.add_argument("--nav", default="builtin", choices=["builtin", "nav2"], help="nav2: ROS 2's Nav2 drives mobile robots")
     sub.add_parser("stop", help="Stop a running studio")
+    ros = sub.add_parser("ros", help="ROS 2 + Nav2, installed in ~/.anybot/ros only")
+    ros.add_argument("action", choices=["setup", "status", "remove", "exec"],
+                     help="exec: run a command in the ROS environment, e.g. anybot ros exec ros2 topic list")
+    ros.add_argument("rest", nargs=argparse.REMAINDER)
     imp = sub.add_parser("import-scene", help="Make a world from a phone video, photos or a scan of a real place")
     imp.add_argument("source", help="video (.mp4/.mov), folder of photos, .glb scan or .obj mesh")
     imp.add_argument("--name", required=True, help="name of the new world (lowercase)")
@@ -92,6 +98,23 @@ def main() -> None:
 
     if args.cmd == "stop":
         _stop()
+        return
+    if args.cmd == "ros":
+        from anybot.ros import link
+
+        try:
+            if args.action == "exec":
+                sys.exit(link.run_tool(args.rest or ["ros2", "topic", "list"]))
+            elif args.action == "setup":
+                link.setup()
+            elif args.action == "remove":
+                link.remove()
+                print("ROS 2 / Nav2 removed.")
+            else:
+                print(f"ROS 2 Jazzy + Nav2: installed in {link.HOME} ({link.disk_mb():.0f} MB)" if link.installed()
+                      else "ROS 2 / Nav2: not installed (anybot ros setup)")
+        except link.NavError as e:
+            sys.exit(f"anybot: {e}")
         return
     if args.cmd == "import-scene":
         from anybot.capture import CaptureError, import_scene
@@ -106,7 +129,7 @@ def main() -> None:
         from anybot.studio import main as studio_main
 
         argv = (["--robot", args.robot] if args.robot else []) + (["--port", str(args.port)] if args.port else [])
-        argv += ["--world", args.world]
+        argv += ["--world", args.world, "--nav", args.nav]
         studio_main(argv + (["--no-browser"] if args.no_browser else []))
     elif args.cmd == "list":
         print("\n".join(available_descriptions()))
