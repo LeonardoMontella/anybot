@@ -161,7 +161,7 @@ person watching the browser see the same live simulation.
 ## Tests
 
 ```bash
-uv run pytest                   # everything (~3 min on an M1)
+uv run pytest                   # everything (~3 min on an M1, ~8 with Nav2 installed)
 uv run pytest -m "not slow"     # quick ones
 ```
 

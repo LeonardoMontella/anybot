@@ -3,8 +3,8 @@
 The studio starts a Foxglove WebSocket server (default ws://localhost:8767). Open Foxglove (web or
 desktop app) → "Open connection" → Foxglove WebSocket → that URL, and import the layout written to
 ~/.anybot/foxglove_layout.json (3D view + camera). Messages use the standard Foxglove schemas, which map
-one-to-one to ROS 2 messages (LaserScan, CompressedImage, TF, OccupancyGrid-like Grid), so the same
-topics can later be bridged to ROS 2 / Nav2.
+one-to-one to ROS 2 messages (LaserScan, CompressedImage, TF, OccupancyGrid-like Grid). For real ROS 2
+topics and Nav2, see anybot.ros.
 
 Topics:
   /tf               world → base_link (selected robot), base_link → laser, base_link → camera

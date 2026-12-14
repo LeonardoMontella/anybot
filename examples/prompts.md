@@ -17,6 +17,9 @@ never mentions joint names or controllers.
 ## Mobile manipulation in a scanned apartment (tidybot, spot, g1)
 > Load the Tidybot in the apartment, put a mug on the kitchen counter and bring it to spot_3.
 
+## ROS 2 navigation with Nav2 (go2, spot, g1, tidybot, amr; needs `anybot ros setup` once)
+> Load Spot in the apartment, switch navigation to Nav2 and go to spot_3.
+
 ## A team (amr_fleet, amr_line, mixed_line)
 > Load the amr_fleet team and run the relay: pickers move every crate to table B while carriers swap.
 

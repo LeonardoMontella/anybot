@@ -40,6 +40,9 @@ around walls and furniture, so a point in another room works. Snapshots there lo
 Sensors: get_scan (2D lidar) and camera_image (the robot's own camera) show what the robot perceives;
 navigation plans on the world's collision map plus what the lidar sees, so it goes around walls, through doors
 and around boxes or other robots. The user can watch lidar, camera, map and path live in the studio's Sensors view.
+ROS 2: set_navigation('nav2') hands the driving of a single mobile robot to the real Nav2 stack, 'builtin' takes it back;
+the same navigation tools work either way. Use it when the user asks for ROS or Nav2. It needs `anybot ros setup` once
+(the user runs it in a terminal); teams always use the built-in navigator.
 Teams: load_team('amr_line' or 'mixed_line') puts several robots in the warehouse around a conveyor line
 (loader → conveyor → sorter → tote on a carrier → dock). run_task('production') runs the whole line with all
 robots working at the same time; to command one robot pass robot='loader' / 'sorter' / 'carrier' to any robot

@@ -1,7 +1,7 @@
 [project]
 name = "anybot"
 version = "0.1.0"
-description = "Drop in any robot, control it in natural language: MuJoCo + MCP"
+description = "Drop in any robot, control it in natural language: MuJoCo + MCP, with optional ROS 2 Nav2 navigation"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
