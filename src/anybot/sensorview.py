@@ -85,7 +85,7 @@ class SensorFeed:
 
     def map_png(self) -> bytes | None:
         sim = self.host.sim
-        planner = sim.scene.navmap() if sim is not None else None
+        planner = sim.navmap() if sim is not None else None
         if planner is None:
             return None
         key = (id(planner), int(planner.dynamic.sum()))
@@ -104,7 +104,7 @@ class SensorFeed:
         sim = self.host.sim
         if sim is None:
             return {"robot": None}
-        planner = sim.scene.navmap()
+        planner = sim.navmap()
         mobile = bool(sim.profile.floating_base or sim.profile.planar_base)
         with sim._lock:
             pos, yaw = sim._base_pose()

@@ -220,7 +220,7 @@ class FoxgloveBridge:
             SceneUpdate, Vector2,
         )
 
-        planner = sim.scene.navmap()
+        planner = sim.navmap()
         if planner is None:
             return
         cells = np.where(planner.static, 100, np.where(planner.dynamic, 60, 0)).astype(np.uint8)

@@ -272,7 +272,8 @@ class Scene:
                     )
 
     def navmap(self):
-        """The world's collision map and planner (None in an empty world)."""
+        """The world's collision map and planner (None in an empty world). Shared and static: a robot plans
+        on its own view of it (`Sim.navmap`), where it marks what its lidar sees."""
         if not self._navmap_built:
             from anybot import navmap
 

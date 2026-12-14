@@ -80,6 +80,11 @@ class Planner:
         self.last_route: list[list[float]] = []
         self._update()
 
+    def view(self) -> "Planner":
+        """The same world with an obstacle layer of its own: what one robot's lidar sees is that robot's
+        business (its teammates' scans show, among other things, the robot itself as an obstacle)."""
+        return Planner(self.static, self.lo, self.cell)
+
     def _update(self) -> None:
         self.occupied = self.static | self.dynamic
         self.clear = _clearance(~self.occupied, 30)

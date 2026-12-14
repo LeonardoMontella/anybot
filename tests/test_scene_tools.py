@@ -75,3 +75,34 @@ def test_objects_can_be_moved_onto_another_surface():
     host.call("move_object", {"name": name, "x": 1.5, "y": 0.0})  # and onto the floor
     sim.wait(0.5)
     assert sim.d.xpos[sim._bid(name)][2] < 0.06
+
+
+def test_closed_fingers_do_not_press_on_the_object_they_hover_over():
+    """From this spot the arm gets only ~3 cm above the crate, less than the closed Robotiq fingers stick
+    out: the grasp must be planned another way (tilted), never by pushing the crate into the table."""
+    spot, yaw = (0.864, 2.53), np.pi
+    sim = _host("tidybot").sim
+    crate = sim.objects[0]
+    for other in sim.objects[1:]:
+        sim.remove_object(other)
+    sim.move_object(crate, 0.33, 2.53)
+    sim.wait(0.5)
+    start, box = sim.d.xpos[sim._bid(crate)].copy(), sim._object_box(crate)
+    assert sim._reach_error(np.array(spot), yaw, start, box) < 0.02
+    tilt = sim._last_tilt
+
+    def stand_there(*_args, **_kwargs):
+        sim._planned_tilt = tilt
+        return np.array(spot), yaw
+
+    moved = []
+    gripper = sim.gripper
+
+    def watched(action, limb=None):
+        if action == "open":  # above the crate, just before going in
+            moved.append(float(np.linalg.norm(sim.d.xpos[sim._bid(crate)] - start)))
+        return gripper(action, limb)
+
+    sim._plan_stand_spot, sim.gripper = stand_there, watched
+    out = sim._pick_once(crate)  # no second attempts
+    assert moved[0] < 0.002 and out["object_at"][2] > start[2] + 0.04

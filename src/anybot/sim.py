@@ -69,6 +69,7 @@ class Arm:
     suction: bool = False  # no fingers: objects are held by an attach (suction-style) constraint
     grip_axis: np.ndarray | None = None  # direction the fingers close along, in ee_body frame
     assisted: bool = False  # multi-finger hand: fingers close on the object, a constraint secures it
+    closed_reach: float = 0.0  # how far the closed fingertips stick out beyond the TCP, along the approach
 
 
 class Sim:
@@ -146,6 +147,7 @@ class Sim:
         self._welds: dict[str, tuple] = {}  # arm name → (equality name, rel pos, rel quat) while attached
         self.target: list[float] | None = None  # current navigation goal (drawn by the UI)
         self.navigating = False
+        self._nav_world = self._nav_view = None  # the scene's map and this robot's own view of it (see navmap)
         self._base_map: dict | None = None  # learned base actuation (tendon/virtual drives), lazily
         self.gait = None
         self._gravcomp: np.ndarray | None = None
@@ -342,6 +344,7 @@ class Sim:
             else:
                 arm.grip_axis = self._grip_axis(arm)
                 self._hand_geometry(arm)
+                self._measure_closed_reach(arm)
             self.arms[limb.tip] = arm
 
     def _set_tcp(self, arm: Arm, finger_bodies: list[int]) -> None:
@@ -481,6 +484,21 @@ class Sim:
         s_lo, s_hi = spread(lo), spread(hi)
         arm.gripper_actuators = acts
         arm.gripper_open, arm.gripper_closed = (hi, lo) if s_hi >= s_lo else (lo, hi)
+
+    def _measure_closed_reach(self, arm: Arm) -> None:
+        """How far the fingertips reach beyond the TCP with the gripper closed. The TCP is measured open, and
+        linkage grippers (Robotiq, xArm) swing their fingertips 1-2 cm further out as they close."""
+        geoms = body_geoms(self.m, arm.finger_bodies)
+        if not geoms or not arm.gripper_actuators:
+            return
+        d = copy.copy(self.d)
+        for _ in range(400):
+            d.ctrl[arm.gripper_actuators] = arm.gripper_closed
+            mujoco.mj_step(self.m, d)
+        ax = d.xmat[arm.ee_body].reshape(3, 3) @ arm.approach
+        tip = max(float((d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ self.m.geom_aabb[g, :3]) @ ax
+                        + np.abs(ax @ d.geom_xmat[g].reshape(3, 3)) @ self.m.geom_aabb[g, 3:]) for g in geoms)
+        arm.closed_reach = max(0.0, tip - float(self._tcp(arm, d) @ ax))
 
     # ------------------------------------------------------------------ physics loop
 
@@ -813,6 +831,11 @@ class Sim:
             raise SkillError(f"{self.name} has no {'free ' if holding is False else ''}arm for this.")
         with self._lock:
             return min(arms, key=lambda a: float(np.linalg.norm(self._tcp(a, self.d)[:2] - point[:2])))
+
+    def _hover_clearances(self, a: Arm) -> tuple[float, ...]:
+        """Heights of the tool above an object to try before a top-down grasp. The gripper travels closed, so
+        even the lowest one leaves room for its closed fingertips: they must not press on the object."""
+        return (0.10, 0.06, max(0.03, a.closed_reach + 0.005))
 
     def _fingertip_depth(self, a: Arm) -> float:
         """How far the fingertips reach below the TCP (with the gripper pointing down)."""
@@ -1296,7 +1319,7 @@ class Sim:
             try:
                 for a in free:  # the poses of the grasp: a hover (as the grasp tries them), then at the object
                     hover = np.inf
-                    for c in (0.10, 0.06, 0.03):
+                    for c in (self._hover_clearances(a) if down and not tilt else (0.10, 0.06, 0.03)):
                         hover = min(hover, self.solve_ik(a, self._hover_point(point, top, c), point_down=down,
                                                          iters=150, base_d=d)[1])
                         if hover < 0.02:
@@ -1320,7 +1343,7 @@ class Sim:
         """Where to stand to work at `target`, chosen on the world's collision map: the base fits there and
         on the way in, and — checked with the arm's own IK as if the robot stood there — it reaches.
         None when the world has no map (then the caller probes with rays)."""
-        planner = self.scene.navmap()
+        planner = self.navmap()
         if planner is None:
             return None
         target = np.asarray(target, float)
@@ -1944,7 +1967,7 @@ class Sim:
                 return self._angled_pick(a, name, body, pos, lo, hi)
             self.gripper("close", a.name)  # narrow while travelling, open only once above the object
             align = self._grasp_axis(a, body)
-            clearance = self._approach(a, pos[0], pos[1], top, align=align)
+            clearance = self._approach(a, pos[0], pos[1], top, clearances=self._hover_clearances(a), align=align)
             self.gripper("open", a.name)
             # Grasp at the object's centre, but never drive the fingertips into what it stands on.
             grasp_z = max(float(pos[2]), float(lo[2]) + self._fingertip_depth(a) + 0.006)
@@ -2175,6 +2198,16 @@ class Sim:
         room = float(planner.clear[planner._cell(xy)]) * planner.cell
         return float(np.clip(0.8 * room, 0.2, longest))
 
+    def navmap(self) -> "navmap.Planner | None":
+        """This robot's view of the world's map: the shared static map plus what its own lidar has seen.
+        (Robots of a team work in parallel: on one common obstacle layer each would plan on the scan of
+        whoever looked last, in which the robot itself is an obstacle.)"""
+        world = self.scene.navmap()
+        with self._lock:  # the sensor views ask for it from their own threads
+            if world is not self._nav_world:  # first use, or the world changed
+                self._nav_world, self._nav_view = world, None if world is None else world.view()
+            return self._nav_view
+
     def _replan(self, planner, goal, current=None, at=None) -> "navmap.Path":
         """A fresh plan, but keep following the current path unless the new one is clearly better (40 cm
         shorter) or the current one got blocked: re-deciding every second between two equally good ways
@@ -2387,7 +2420,7 @@ class Sim:
         if not getattr(self, "_docking", False):  # docking is the last straight half metre: no planning
             if self.nav2 is not None and self.scene.running:  # optional: ROS 2's Nav2 drives (see anybot.ros)
                 return self.nav2.navigate(x, y, tolerance, timeout, yaw)
-            planner = self.scene.navmap()
+            planner = self.navmap()
         self._nav_seen = []
         if plan and plan.get("planar"):
             took = self._planar_follow(x, y, yaw, planner, timeout)

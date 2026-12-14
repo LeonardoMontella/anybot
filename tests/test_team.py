@@ -58,3 +58,14 @@ def test_production_line_delivers_every_crate(team):
     assert out["errors"] == []
     assert out["sorted"] == ["crate_1", "crate_2", "crate_3"]
     assert out["delivered"]["at_dock"] and sorted(out["delivered"]["in_tote"]) == ["crate_1", "crate_2", "crate_3"]
+
+
+def test_each_robot_plans_on_its_own_lidar_view():
+    """What one robot's lidar sees (its teammates, for a start) must not land in the map another one plans on."""
+    host = _team("amr_fleet")
+    a, b = host.scene.robot("picker_a"), host.scene.robot("picker_b")
+    before = a.navmap().clear.copy()
+    b.navmap().mark([a._base_pose()[0][:2]])  # picker B sees picker A
+    assert b.navmap().dynamic.any() and not a.navmap().dynamic.any()
+    assert (a.navmap().clear == before).all()
+    assert (a.navmap().static == b.navmap().static).all()
